@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#E6EDF6">
+<title>CRM E2C — Tableau de bord · École de la seconde chance des Hauts-de-Seine</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=block" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{
+  --ink:#020C21; --ink-soft:#0F182F; --muted:#59627E; --muted2:#4D5B77;
+  --frame:#E6EDF6; --accent:#4A78B0; --track:#DDE4EE;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0; background:var(--frame); color:var(--ink);
+  font-family:Inter,"Helvetica Neue",Helvetica,Arial,sans-serif; font-synthesis:none;
+  -webkit-font-smoothing:antialiased; text-rendering:geometricPrecision;
+}
+.page{position:fixed;inset:0;background:var(--frame);overflow:hidden}
+.bg{position:absolute;left:-2px;top:-2px;width:calc(100vw + 4px);height:calc(100vh + 4px);
+  object-fit:cover;object-position:50% 50%;z-index:0;filter:brightness(1.006) saturate(.965);transform:scale(1.002)}
+@supports (height:100dvh){.bg{height:calc(100dvh + 4px)}}
+.tint{position:absolute;inset:0;background:rgba(255,249,240,.05);z-index:1;pointer-events:none}
+
+.app{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;
+  padding:clamp(14px,2.2vh,26px) clamp(16px,2.4vw,34px);gap:clamp(12px,1.8vh,20px);overflow:auto}
+
+/* ── top bar ── */
+.topbar{display:flex;align-items:center;gap:16px;flex:none}
+.brand{display:flex;align-items:center;text-decoration:none;color:inherit}
+.brand .mark{width:38px;height:38px;display:block;object-fit:contain;border-radius:9px}
+.brand b{font-size:21px;font-weight:520;letter-spacing:-0.03em;margin-left:8px}
+.topbar .spacer{flex:1}
+.pill-btn{display:inline-flex;align-items:center;gap:8px;text-decoration:none;
+  font-size:14px;font-weight:500;letter-spacing:-0.01em;color:#fff;
+  background:#0F1B31;border-radius:999px;padding:11px 20px;
+  box-shadow:0 8px 20px rgba(11,26,50,.18);transition:transform .3s cubic-bezier(.2,.7,.3,1)}
+.pill-btn:hover{transform:translateY(-2px)}
+.pill-btn.ghost{background:rgba(255,255,255,.65);color:#1B2A44;
+  border:1px solid rgba(255,255,255,.85);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);
+  box-shadow:0 2px 10px rgba(28,52,92,.06)}
+
+/* ── glass card ── */
+.glass{border-radius:24px;
+  background:linear-gradient(135deg,rgba(255,255,255,0.55),rgba(255,255,255,0.22));
+  border:1px solid rgba(255,255,255,.60);
+  -webkit-backdrop-filter:blur(40px) saturate(112%);backdrop-filter:blur(40px) saturate(112%);
+  box-shadow:inset 1px 1px 0 rgba(255,255,255,.55),inset -1px -1px 0 rgba(255,255,255,.18),
+    0 18px 40px rgba(28,52,92,.08)}
+
+/* ── KPIs ── */
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:clamp(10px,1.4vw,18px);flex:none}
+.kpi{padding:16px 20px}
+.kpi .k-num{font-size:clamp(26px,3.2vh,40px);font-weight:200;line-height:1;letter-spacing:-0.02em}
+.kpi .k-lbl{font-size:13px;font-weight:500;letter-spacing:-0.01em;color:var(--muted);margin-top:6px}
+
+/* ── charts row ── */
+.charts{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(10px,1.4vw,18px);flex:none}
+.chart{padding:18px 20px;min-height:0}
+.chart h2{margin:0 0 4px;font-size:15px;font-weight:570;letter-spacing:-0.02em;color:var(--ink-soft)}
+.chart .sub{margin:0 0 14px;font-size:12px;color:var(--muted2)}
+.bars{display:flex;flex-direction:column;gap:9px}
+.bar-row{display:grid;grid-template-columns:minmax(90px,auto) 1fr 34px;align-items:center;gap:10px;
+  padding:5px 8px;margin:0 -8px;border-radius:12px;cursor:pointer;transition:background .2s}
+.bar-row:hover{background:rgba(255,255,255,.55)}
+.bar-row.sel{background:rgba(74,120,176,.14);outline:1px solid rgba(74,120,176,.35)}
+.bar-row .b-name{font-size:12.5px;font-weight:500;color:#39455F;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar-row .b-track{height:10px;border-radius:999px;background:var(--track);overflow:hidden}
+.bar-row .b-fill{display:block;height:100%;border-radius:999px;transition:width .6s cubic-bezier(.2,.7,.3,1)}
+.bar-row .b-val{font-size:12.5px;font-weight:570;color:var(--ink);text-align:right}
+
+/* ── main : map + list ── */
+.main{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:clamp(10px,1.4vw,18px);
+  flex:1;min-height:440px}
+.map-card{position:relative;padding:14px;display:flex;flex-direction:column;min-height:320px}
+.map-head{display:flex;align-items:center;gap:10px;margin:2px 4px 10px}
+.map-head h2, .list-card h2{margin:0;font-size:15px;font-weight:570;letter-spacing:-0.02em;color:var(--ink-soft)}
+.map-head .spacer{flex:1}
+#map{flex:1;border-radius:16px;min-height:260px;z-index:0}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 4px 12px}
+.chip{border:1px solid rgba(255,255,255,.7);background:rgba(255,255,255,.55);color:#1B2A44;
+  border-radius:999px;padding:7px 14px;font-size:12.5px;font-weight:500;cursor:pointer;
+  display:inline-flex;align-items:center;gap:7px;font-family:inherit;transition:background .2s}
+.chip:hover{background:rgba(255,255,255,.85)}
+.chip.sel{background:#0F1B31;color:#fff;border-color:#0F1B31}
+.chip .dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+
+.list-card{padding:14px;display:flex;flex-direction:column;min-height:320px;min-width:0}
+.stage-list{flex:1;overflow:auto;display:flex;flex-direction:column;gap:8px;padding-right:4px}
+.stage{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:12px 14px;border-radius:16px;
+  background:rgba(255,255,255,.5);border:1px solid rgba(255,255,255,.65);cursor:pointer;transition:background .2s,transform .2s}
+.stage:hover{background:rgba(255,255,255,.85);transform:translateX(2px)}
+.stage .s-ent{font-size:13.5px;font-weight:570;color:var(--ink);letter-spacing:-0.01em}
+.stage .s-badge{font-size:11px;font-weight:570;color:#fff;border-radius:999px;padding:3px 10px;justify-self:end}
+.stage .s-meta{grid-column:1 / -1;font-size:12px;color:var(--muted2);line-height:1.5}
+.stage .s-coord{grid-column:1 / -1;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.st-tag{font-size:10.5px;font-weight:570;border-radius:999px;padding:2px 8px;margin-left:6px}
+.st-realise{background:rgba(95,168,143,.18);color:#2E7D5F}
+.st-encours{background:rgba(192,138,62,.18);color:#8A5E1E}
+.st-venir{background:rgba(74,120,176,.15);color:#3A5F8A}
+.empty{padding:24px;text-align:center;color:var(--muted);font-size:13px}
+.foot{flex:none;text-align:center;font-size:11px;color:var(--muted);padding-bottom:2px}
+
+.leaflet-popup-content-wrapper{border-radius:14px}
+.leaflet-popup-content{font-family:Inter,sans-serif;font-size:12.5px;line-height:1.45;margin:10px 14px}
+.leaflet-popup-content b{font-weight:570}
+.pin{width:18px;height:18px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);
+  background:#4A78B0;border:2px solid #fff;box-shadow:0 2px 6px rgba(11,26,50,.3)}
+.pin-m{width:13px;height:13px;border-radius:4px;background:#0F1B31;
+  border:2px solid #fff;box-shadow:0 2px 6px rgba(11,26,50,.35)}
+
+/* below 1100px wide, the layout stacks and the page scrolls normally */
+@media (max-width:1100px){
+  .page{position:static;overflow:auto}
+  .app{position:static;min-height:100vh;overflow:visible}
+  .kpis{grid-template-columns:repeat(2,1fr)}
+  .charts{grid-template-columns:1fr}
+  .main{grid-template-columns:1fr;flex:none}
+  .map-card,.list-card{min-height:420px}
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <video class="bg" autoplay muted loop playsinline preload="auto" disablepictureinpicture aria-hidden="true"
+         poster="https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260912_105822_bf7c2d53-9957-4521-bbbf-7c1ab7a70130.png"
+         src="https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260912_105953_21ad8049-9088-4a00-bad3-aee6b5575a2b.mp4"></video>
+  <div class="tint"></div>
+
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <img class="mark" src="logo-e2c.png" alt="E2C Hauts-de-Seine">
+        <b>CRM E2C</b>
+      </div>
+      <span class="spacer"></span>
+      <a class="pill-btn" href="#carte">Carte des stages</a>
+    </header>
+
+    <section class="kpis" id="kpis"></section>
+
+    <section class="charts">
+      <div class="chart glass">
+        <h2>Domaines préférés des jeunes</h2>
+        <p class="sub">Ce qui plaît le plus (souhait exprimé par élève) — cliquez pour filtrer</p>
+        <div class="bars" id="chart-prefs"></div>
+      </div>
+      <div class="chart glass">
+        <h2>Élèves par domaine</h2>
+        <p class="sub">Où il y a le plus d'élèves inscrits — cliquez pour filtrer</p>
+        <div class="bars" id="chart-eleves"></div>
+      </div>
+      <div class="chart glass">
+        <h2>Stages réalisés par domaine</h2>
+        <p class="sub">Cliquez sur un domaine (ex. BTP) pour voir ses lieux de stage sur la carte</p>
+        <div class="bars" id="chart-stages"></div>
+      </div>
+    </section>
+
+    <section class="main" id="carte">
+      <div class="map-card glass">
+        <div class="map-head">
+          <h2>Carte des lieux de stage</h2>
+          <span class="spacer"></span>
+          <button class="chip" id="toggle-maitres" type="button">Maîtres de stage (GPS)</button>
+        </div>
+        <div class="chips" id="chips"></div>
+        <div id="map"></div>
+      </div>
+      <div class="list-card glass">
+        <h2 id="list-title">Stages</h2>
+        <div class="stage-list" id="stage-list"></div>
+      </div>
+    </section>
+
+    <p class="foot">Données de démonstration (75 · 92 · 78 · 93) — à remplacer par l'import de votre fichier Excel.</p>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+/* ═══════════════ DONNÉES DE DÉMONSTRATION (à remplacer par vos vraies données) ═══════════════
+   Tous les stages sont situés en Île-de-France : 75 (Paris), 92, 78, 93.
+   Chaque stage possède un maître de stage fictif avec ses propres coordonnées GPS. */
+const DOMAINES = [
+  { id:'petite-enfance', nom:'Petite enfance',      couleur:'#4A78B0' },
+  { id:'btp',            nom:'BTP',                 couleur:'#C08A3E' },
+  { id:'numerique',      nom:'Numérique',           couleur:'#5FA88F' },
+  { id:'commerce',       nom:'Commerce',            couleur:'#B0627A' },
+  { id:'restauration',   nom:'Restauration',        couleur:'#8A6FB8' },
+  { id:'sante',          nom:'Santé / Social',      couleur:'#C05B4D' },
+];
+const dom = id => DOMAINES.find(d => d.id === id);
+
+/* souhait = domaine qui plaît le plus à l'élève · filière = domaine où il est inscrit */
+const ELEVES = [
+  { nom:'Léa Martin',      souhait:'numerique',      filiere:'numerique' },
+  { nom:'Karim Benali',    souhait:'btp',            filiere:'btp' },
+  { nom:'Sofia Rousseau',  souhait:'petite-enfance', filiere:'petite-enfance' },
+  { nom:'Hugo Lefèvre',    souhait:'commerce',       filiere:'commerce' },
+  { nom:'Inès Dubois',     souhait:'sante',          filiere:'sante' },
+  { nom:'Yanis Kaci',      souhait:'numerique',      filiere:'btp' },
+  { nom:'Emma Petit',      souhait:'restauration',   filiere:'restauration' },
+  { nom:'Lucas Moreau',    souhait:'commerce',       filiere:'commerce' },
+  { nom:'Chloé Girard',    souhait:'petite-enfance', filiere:'petite-enfance' },
+  { nom:'Nathan Blanc',    souhait:'btp',            filiere:'numerique' },
+  { nom:'Manon Roche',     souhait:'sante',          filiere:'sante' },
+  { nom:'Adam Cherif',     souhait:'numerique',      filiere:'numerique' },
+  { nom:'Sarah Nguyen',    souhait:'commerce',       filiere:'petite-enfance' },
+  { nom:'Tom Fontaine',    souhait:'restauration',   filiere:'restauration' },
+  { nom:'Julie Perrin',    souhait:'btp',            filiere:'btp' },
+  { nom:'Antoine Leroy',   souhait:'numerique',      filiere:'commerce' },
+  { nom:'Camille Mercier', souhait:'sante',          filiere:'sante' },
+  { nom:'Mehdi Haddad',    souhait:'petite-enfance', filiere:'numerique' },
+  { nom:'Océane Faure',    souhait:'commerce',       filiere:'restauration' },
+  { nom:'Enzo Barbier',    souhait:'btp',            filiere:'btp' },
+  { nom:'Lisa Marchand',   souhait:'numerique',      filiere:'petite-enfance' },
+  { nom:'Rayan Colin',     souhait:'sante',          filiere:'commerce' },
+  { nom:'Jade Lambert',    souhait:'restauration',   filiere:'sante' },
+  { nom:'Théo Bonnet',     souhait:'btp',            filiere:'numerique' },
+  { nom:'Amel Bensalem',   souhait:'petite-enfance', filiere:'petite-enfance' },
+  { nom:'Maxime Roche',    souhait:'commerce',       filiere:'btp' },
+  { nom:'Lina Haddad',     souhait:'numerique',      filiere:'sante' },
+  { nom:'Noé Perrin',      souhait:'restauration',   filiere:'commerce' },
+  { nom:'Eva Marchand',    souhait:'sante',          filiere:'petite-enfance' },
+  { nom:'Gabriel Faure',   souhait:'btp',            filiere:'restauration' },
+  { nom:'Salomé Colin',    souhait:'commerce',       filiere:'numerique' },
+  { nom:'Malik Touré',     souhait:'petite-enfance', filiere:'btp' },
+  { nom:'Clara Simon',     souhait:'sante',          filiere:'commerce' },
+  { nom:'Romain Vidal',    souhait:'numerique',      filiere:'restauration' },
+  { nom:'Mélissa Ao',      souhait:'restauration',   filiere:'petite-enfance' },
+  { nom:'Kevin Robert',    souhait:'btp',            filiere:'numerique' },
+  { nom:'Awa Diallo',      souhait:'petite-enfance', filiere:'sante' },
+  { nom:'Esteban Ruiz',    souhait:'commerce',       filiere:'btp' },
+  { nom:'Alice Fontaine',  souhait:'numerique',      filiere:'commerce' },
+  { nom:'Omar Aziz',       souhait:'sante',          filiere:'btp' },
+];
+
+/* Villes des départements 75 / 92 / 78 / 93 avec coordonnées GPS */
+const VILLES = {
+  'Paris 11e':            { dept:'75', lat:48.8590, lng:2.3760 },
+  'Paris 15e':            { dept:'75', lat:48.8410, lng:2.2900 },
+  'Paris 17e':            { dept:'75', lat:48.8790, lng:2.3170 },
+  'Paris 20e':            { dept:'75', lat:48.8630, lng:2.4030 },
+  'Boulogne-Billancourt': { dept:'92', lat:48.8350, lng:2.2400 },
+  'Nanterre':             { dept:'92', lat:48.8920, lng:2.2070 },
+  'Colombes':             { dept:'92', lat:48.9180, lng:2.2530 },
+  'Asnières-sur-Seine':   { dept:'92', lat:48.9120, lng:2.2870 },
+  'Courbevoie':           { dept:'92', lat:48.8970, lng:2.2570 },
+  'Issy-les-Moulineaux':  { dept:'92', lat:48.8240, lng:2.2720 },
+  'Versailles':           { dept:'78', lat:48.8040, lng:2.1200 },
+  'Saint-Germain-en-Laye':{ dept:'78', lat:48.8990, lng:2.0910 },
+  'Sartrouville':         { dept:'78', lat:48.9370, lng:2.1910 },
+  'Mantes-la-Jolie':      { dept:'78', lat:48.9890, lng:1.7140 },
+  'Montreuil':            { dept:'93', lat:48.8610, lng:2.4480 },
+  'Saint-Denis':          { dept:'93', lat:48.9360, lng:2.3660 },
+  'Aubervilliers':        { dept:'93', lat:48.9120, lng:2.3870 },
+  'Bobigny':              { dept:'93', lat:48.9100, lng:2.4410 },
+  'Noisy-le-Grand':       { dept:'93', lat:48.8840, lng:2.5530 },
+};
+
+/* lat/lng = GPS du lieu de stage · maitre.lat/lng = GPS du maître de stage (fictif) */
+const STAGES = [
+  { id:1,  domaine:'btp',         eleve:'Karim Benali',   entreprise:'Bâtir & Co',              adresse:'12 rue des Maçons',        ville:'Paris 15e',            debut:'2025-09-08', fin:'2025-10-17', statut:'réalisé',  maitre:{ nom:'M. Bernard',  tel:'06 12 34 56 78', lat:48.8425, lng:2.2915 } },
+  { id:2,  domaine:'btp',         eleve:'Julie Perrin',   entreprise:'Constructis IDF',         adresse:'3 allée du Petit Bois',    ville:'Boulogne-Billancourt', debut:'2025-11-03', fin:'2025-12-12', statut:'réalisé',  maitre:{ nom:'Mme Petit',   tel:'06 23 45 67 89', lat:48.8365, lng:2.2415 } },
+  { id:3,  domaine:'btp',         eleve:'Enzo Barbier',   entreprise:'Maçonnerie Duval',        adresse:'88 avenue de la République', ville:'Saint-Denis',         debut:'2026-01-12', fin:'2026-02-20', statut:'réalisé',  maitre:{ nom:'M. Sow',      tel:'06 34 56 78 90', lat:48.9375, lng:2.3675 } },
+  { id:4,  domaine:'btp',         eleve:'Yanis Kaci',     entreprise:'Serrurerie Moderne 92',   adresse:'5 boulevard de la Défense', ville:'Courbevoie',         debut:'2026-03-02', fin:'2026-04-10', statut:'en cours', maitre:{ nom:'Mme Leroy',   tel:'06 45 67 89 01', lat:48.8985, lng:2.2585 } },
+  { id:5,  domaine:'btp',         eleve:'Maxime Roche',   entreprise:'Étanchéité Pro 78',       adresse:'21 rue du Château',        ville:'Versailles',          debut:'2026-04-06', fin:'2026-05-15', statut:'à venir',  maitre:{ nom:'M. Girard',   tel:'06 56 78 90 12', lat:48.8055, lng:2.1215 } },
+  { id:6,  domaine:'btp',         eleve:'Malik Touré',    entreprise:'Plomberie Lefèvre',       adresse:'9 impasse des Lilas',      ville:'Montreuil',           debut:'2025-10-06', fin:'2025-11-14', statut:'réalisé',  maitre:{ nom:'M. Nguyen',   tel:'06 67 89 01 23', lat:48.8625, lng:2.4495 } },
+  { id:7,  domaine:'numerique',   eleve:'Léa Martin',     entreprise:'WebAgency Nova',          adresse:'27 rue du Faubourg S.-A.', ville:'Paris 11e',           debut:'2025-09-15', fin:'2025-11-21', statut:'réalisé',  maitre:{ nom:'Mme Martin',  tel:'06 78 90 12 34', lat:48.8605, lng:2.3775 } },
+  { id:8,  domaine:'numerique',   eleve:'Adam Cherif',    entreprise:'DevStudio 21',            adresse:'14 quai de la Rapée',      ville:'Paris 15e',           debut:'2025-10-06', fin:'2025-12-19', statut:'réalisé',  maitre:{ nom:'M. Cherif',   tel:'06 89 01 23 45', lat:48.8425, lng:2.2915 } },
+  { id:9,  domaine:'numerique',   eleve:'Nathan Blanc',   entreprise:'CyberSécu France',        adresse:'2 rue de la Roquette',     ville:'Paris 11e',           debut:'2025-11-10', fin:'2026-01-16', statut:'réalisé',  maitre:{ nom:'M. Blanc',    tel:'06 90 12 34 56', lat:48.8605, lng:2.3775 } },
+  { id:10, domaine:'numerique',   eleve:'Mehdi Haddad',   entreprise:'NetRepar Informatique',   adresse:'61 rue Nationale',         ville:'Nanterre',            debut:'2026-02-02', fin:'2026-03-13', statut:'en cours', maitre:{ nom:'Mme Haddad',  tel:'06 01 23 45 67', lat:48.8935, lng:2.2085 } },
+  { id:11, domaine:'numerique',   eleve:'Théo Bonnet',    entreprise:'Digital Île-de-France',   adresse:'9 cours de la Liberté',    ville:'Noisy-le-Grand',      debut:'2026-04-06', fin:'2026-05-15', statut:'à venir',  maitre:{ nom:'M. Bonnet',   tel:'06 12 45 67 89', lat:48.8855, lng:2.5545 } },
+  { id:12, domaine:'numerique',   eleve:'Lina Haddad',    entreprise:'ESN Altedia',             adresse:'120 avenue Charles de Gaulle', ville:'Courbevoie',     debut:'2026-01-05', fin:'2026-02-13', statut:'en cours', maitre:{ nom:'M. Faure',    tel:'06 23 56 78 90', lat:48.8985, lng:2.2585 } },
+  { id:13, domaine:'petite-enfance', eleve:'Sofia Rousseau', entreprise:"Crèche Les P'tits Loups", adresse:'18 rue des Écoles',       ville:'Paris 20e',           debut:'2025-09-22', fin:'2025-10-31', statut:'réalisé',  maitre:{ nom:'Mme Rousseau',tel:'06 34 67 89 01', lat:48.8645, lng:2.4045 } },
+  { id:14, domaine:'petite-enfance', eleve:'Chloé Girard',   entreprise:'Micro-crèche La Farandole', adresse:'4 place du Marché',      ville:'Sartrouville',        debut:'2025-11-17', fin:'2025-12-26', statut:'réalisé',  maitre:{ nom:'M. Girard',   tel:'06 45 78 90 12', lat:48.9385, lng:2.1925 } },
+  { id:15, domaine:'petite-enfance', eleve:'Sarah Nguyen',   entreprise:'École maternelle J. Ferry', adresse:'33 rue Gambetta',         ville:'Saint-Germain-en-Laye', debut:'2026-01-19', fin:'2026-02-27', statut:'réalisé', maitre:{ nom:'Mme Nguyen',  tel:'06 56 89 01 23', lat:48.9005, lng:2.0925 } },
+  { id:16, domaine:'petite-enfance', eleve:'Lisa Marchand',  entreprise:'Crèche Municipale Est',   adresse:'7 impasse des Lilas',     ville:'Aubervilliers',       debut:'2026-03-16', fin:'2026-04-24', statut:'en cours', maitre:{ nom:'M. Marchand', tel:'06 67 90 12 34', lat:48.9135, lng:2.3885 } },
+  { id:17, domaine:'petite-enfance', eleve:'Amel Bensalem',  entreprise:'Halte-garderie Le Nid',   adresse:'12 rue de la Gare',        ville:'Bobigny',             debut:'2025-12-01', fin:'2026-01-09', statut:'réalisé',  maitre:{ nom:'Mme Bensalem',tel:'06 78 01 23 45', lat:48.9115, lng:2.4425 } },
+  { id:18, domaine:'commerce',    eleve:'Hugo Lefèvre',    entreprise:'Supermarché Market+',     adresse:'52 avenue du 8 Mai',       ville:'Mantes-la-Jolie',     debut:'2025-09-08', fin:'2025-10-10', statut:'réalisé',  maitre:{ nom:'M. Lefèvre',  tel:'06 89 12 34 56', lat:48.9905, lng:1.7155 } },
+  { id:19, domaine:'commerce',    eleve:'Lucas Moreau',   entreprise:'Boutique Mode & Style',   adresse:'11 rue du Commerce',       ville:'Paris 17e',           debut:'2025-10-20', fin:'2025-11-28', statut:'réalisé',  maitre:{ nom:'Mme Moreau',  tel:'06 90 23 45 67', lat:48.8805, lng:2.3185 } },
+  { id:20, domaine:'commerce',    eleve:'Antoine Leroy',  entreprise:'Boulangerie Petit Jean',  adresse:'26 rue de Rivoli',         ville:'Paris 11e',           debut:'2026-01-05', fin:'2026-02-13', statut:'en cours', maitre:{ nom:'M. Leroy',    tel:'06 01 34 56 78', lat:48.8605, lng:2.3775 } },
+  { id:21, domaine:'commerce',    eleve:'Rayan Colin',    entreprise:'Magasin Sport Avenue',    adresse:'140 route de Romainville', ville:'Montreuil',           debut:'2026-03-09', fin:'2026-04-17', statut:'à venir',  maitre:{ nom:'M. Colin',    tel:'06 12 45 67 89', lat:48.8625, lng:2.4495 } },
+  { id:22, domaine:'commerce',    eleve:'Salomé Colin',   entreprise:'Concept Store 75',        adresse:'5 rue de la Paix',         ville:'Paris 15e',           debut:'2025-11-24', fin:'2026-01-02', statut:'réalisé',  maitre:{ nom:'Mme Simon',   tel:'06 23 56 78 90', lat:48.8425, lng:2.2915 } },
+  { id:23, domaine:'commerce',    eleve:'Noé Perrin',     entreprise:'Librairie Le Relais',     adresse:'48 boulevard Saint-Michel', ville:'Paris 17e',          debut:'2026-02-16', fin:'2026-03-27', statut:'en cours', maitre:{ nom:'M. Perrin',   tel:'06 34 67 89 01', lat:48.8805, lng:2.3185 } },
+  { id:24, domaine:'restauration', eleve:'Emma Petit',     entreprise:'Restaurant Le Grillon',   adresse:'6 place du Vieux Port',    ville:'Issy-les-Moulineaux', debut:'2025-09-29', fin:'2025-11-07', statut:'réalisé',  maitre:{ nom:'M. Petit',    tel:'06 45 78 90 12', lat:48.8255, lng:2.2735 } },
+  { id:25, domaine:'restauration', eleve:'Tom Fontaine',   entreprise:'Brasserie du Port',       adresse:'19 quai de Béthune',       ville:'Paris 11e',           debut:'2025-12-01', fin:'2026-01-09', statut:'réalisé',  maitre:{ nom:'Mme Fontaine',tel:'06 56 89 01 23', lat:48.8605, lng:2.3775 } },
+  { id:26, domaine:'restauration', eleve:'Océane Faure',   entreprise:'Hôtel Le Rivage',         adresse:'3 boulevard de la Plaine', ville:'Colombes',            debut:'2026-02-16', fin:'2026-03-27', statut:'en cours', maitre:{ nom:'M. Faure',    tel:'06 67 90 12 34', lat:48.9195, lng:2.2545 } },
+  { id:27, domaine:'restauration', eleve:'Gabriel Faure',  entreprise:'Traiteur Saveurs 92',     adresse:'27 avenue de l\'Europe',   ville:'Asnières-sur-Seine',  debut:'2026-04-13', fin:'2026-05-22', statut:'à venir',  maitre:{ nom:'Mme Faure',   tel:'06 78 01 23 45', lat:48.9135, lng:2.2885 } },
+  { id:28, domaine:'restauration', eleve:'Romain Vidal',   entreprise:'Café-Boulangerie Le Central', adresse:'10 place de la Mairie', ville:'Nanterre',           debut:'2025-10-13', fin:'2025-11-21', statut:'réalisé',  maitre:{ nom:'M. Vidal',    tel:'06 89 12 34 56', lat:48.8935, lng:2.2085 } },
+  { id:29, domaine:'sante',       eleve:'Inès Dubois',    entreprise:'EHPAD Les Jardins',       adresse:'45 chemin des Vignes',     ville:'Versailles',          debut:'2025-09-15', fin:'2025-10-24', statut:'réalisé',  maitre:{ nom:'Mme Dubois',  tel:'06 90 23 45 67', lat:48.8055, lng:2.1215 } },
+  { id:30, domaine:'sante',       eleve:'Manon Roche',    entreprise:'Clinique Saint-Martin',   adresse:'8 allée des Tilleuls',     ville:'Boulogne-Billancourt', debut:'2025-11-03', fin:'2025-12-12', statut:'réalisé',  maitre:{ nom:'M. Roche',    tel:'06 01 34 56 78', lat:48.8365, lng:2.2415 } },
+  { id:31, domaine:'sante',       eleve:'Camille Mercier', entreprise:'Association Aide à Domicile', adresse:'120 rue de la Gare',   ville:'Saint-Denis',         debut:'2026-01-12', fin:'2026-02-20', statut:'réalisé',  maitre:{ nom:'Mme Mercier', tel:'06 12 45 67 89', lat:48.9375, lng:2.3675 } },
+  { id:32, domaine:'sante',       eleve:'Jade Lambert',   entreprise:'Maison de santé Centre',  adresse:'2 place de la Mairie',     ville:'Sartrouville',        debut:'2026-04-13', fin:'2026-05-22', statut:'à venir',  maitre:{ nom:'M. Lambert',  tel:'06 23 56 78 90', lat:48.9385, lng:2.1925 } },
+  { id:33, domaine:'sante',       eleve:'Lina Haddad',    entreprise:'Laboratoire BioSanté',    adresse:'34 rue de la Santé',       ville:'Paris 15e',           debut:'2025-12-08', fin:'2026-01-16', statut:'réalisé',  maitre:{ nom:'M. Haddad',   tel:'06 34 67 89 01', lat:48.8425, lng:2.2915 } },
+  { id:34, domaine:'sante',       eleve:'Awa Diallo',    entreprise:'EHPAD La Roseraie',       adresse:'16 rue des Acacias',       ville:'Noisy-le-Grand',      debut:'2026-02-23', fin:'2026-04-03', statut:'en cours', maitre:{ nom:'Mme Diallo',  tel:'06 45 78 90 12', lat:48.8855, lng:2.5545 } },
+  { id:35, domaine:'btp',         eleve:'Omar Aziz',      entreprise:'Bâtir & Co',              adresse:'7 rue de la Pompe',        ville:'Paris 17e',           debut:'2025-11-10', fin:'2025-12-19', statut:'réalisé',  maitre:{ nom:'M. Aziz',     tel:'06 56 89 01 23', lat:48.8805, lng:2.3185 } },
+  { id:36, domaine:'numerique',   eleve:'Kevin Robert',   entreprise:'ESN Altedia',             adresse:'55 rue de la Boétie',      ville:'Paris 20e',           debut:'2026-03-02', fin:'2026-04-10', statut:'en cours', maitre:{ nom:'M. Robert',   tel:'06 67 90 12 34', lat:48.8645, lng:2.4045 } },
+];
+
+/* ═══════════════ MOTEUR DU TABLEAU DE BORD ═══════════════ */
+let selectedDomain = null;
+let showMaitres = false;
+const markers = {};      /* stage.id -> L.marker (lieu de stage) */
+const maitreMarkers = {};/* stage.id -> L.marker (maître de stage) */
+let markerLayer, maitreLayer;
+
+/* coordonnées GPS effectives du lieu de stage (complétées depuis VILLES) */
+STAGES.forEach(s => {
+  const v = VILLES[s.ville];
+  s.lat = v.lat; s.lng = v.lng; s.dept = v.dept;
+});
+
+function countBy(arr, key){
+  const m = {};
+  arr.forEach(x => { m[x[key]] = (m[x[key]] || 0) + 1; });
+  return m;
+}
+
+function renderKPIs(){
+  const realises = STAGES.filter(s => s.statut === 'réalisé').length;
+  const taux = Math.round(realises / ELEVES.length * 100);
+  const kpis = [
+    { num: ELEVES.length,   lbl: 'Élèves suivis' },
+    { num: DOMAINES.length, lbl: 'Domaines de métier' },
+    { num: realises,        lbl: 'Stages réalisés' },
+    { num: STAGES.filter(s => s.statut === 'en cours').length, lbl: 'Stages en cours' },
+  ];
+  document.getElementById('kpis').innerHTML = kpis.map(k =>
+    `<div class="kpi glass"><div class="k-num">${k.num}</div><div class="k-lbl">${k.lbl}</div></div>`
+  ).join('');
+}
+
+function barChart(elId, data, onPick){
+  const max = Math.max(...data.map(d => d.value), 1);
+  document.getElementById(elId).innerHTML = data.map(d => `
+    <div class="bar-row ${selectedDomain === d.id ? 'sel' : ''}" data-id="${d.id}" title="${d.label} : ${d.value}">
+      <span class="b-name">${d.label}</span>
+      <span class="b-track"><span class="b-fill" style="width:${(d.value / max * 100).toFixed(1)}%;background:${d.color}"></span></span>
+      <span class="b-val">${d.value}</span>
+    </div>`).join('');
+  document.querySelectorAll('#' + elId + ' .bar-row').forEach(row => {
+    row.addEventListener('click', () => onPick(row.dataset.id));
+  });
+}
+
+function renderCharts(){
+  const prefs = countBy(ELEVES, 'souhait');
+  const filieres = countBy(ELEVES, 'filiere');
+  const stagesRealises = countBy(STAGES.filter(s => s.statut === 'réalisé'), 'domaine');
+  const toData = m => DOMAINES
+    .map(d => ({ id: d.id, label: d.nom, color: d.couleur, value: m[d.id] || 0 }))
+    .sort((a, b) => b.value - a.value);
+  const pick = id => { selectedDomain = (selectedDomain === id) ? null : id; refresh(); };
+  barChart('chart-prefs',  toData(prefs), pick);
+  barChart('chart-eleves', toData(filieres), pick);
+  barChart('chart-stages', toData(stagesRealises), pick);
+}
+
+function renderChips(){
+  const chips = [{ id: null, nom: 'Tous les domaines', couleur: '#59627E' }].concat(DOMAINES);
+  document.getElementById('chips').innerHTML = chips.map(c => `
+    <button class="chip ${selectedDomain === c.id ? 'sel' : ''}" data-id="${c.id === null ? '' : c.id}">
+      <span class="dot" style="background:${c.couleur}"></span>${c.nom}
+    </button>`).join('');
+  document.querySelectorAll('#chips .chip').forEach(ch => {
+    ch.addEventListener('click', () => {
+      const id = ch.dataset.id || null;
+      selectedDomain = (selectedDomain === id) ? null : id;
+      refresh();
+    });
+  });
+}
+
+function renderList(){
+  const list = STAGES
+    .filter(s => !selectedDomain || s.domaine === selectedDomain)
+    .sort((a, b) => b.debut.localeCompare(a.debut));
+  const d = selectedDomain ? dom(selectedDomain) : null;
+  document.getElementById('list-title').textContent = d
+    ? `Stages — ${d.nom} (${list.length})`
+    : `Tous les stages (${list.length})`;
+  const stClass = { 'réalisé': 'st-realise', 'en cours': 'st-encours', 'à venir': 'st-venir' };
+  document.getElementById('stage-list').innerHTML = list.length ? list.map(s => {
+    const dd = dom(s.domaine);
+    return `<div class="stage" data-id="${s.id}">
+      <span class="s-ent">${s.entreprise}<span class="st-tag ${stClass[s.statut]}">${s.statut}</span></span>
+      <span class="s-badge" style="background:${dd.couleur}">${dd.nom}</span>
+      <span class="s-meta">${s.eleve} · ${s.adresse}, ${s.ville} (${s.dept}) · du ${s.debut} au ${s.fin}</span>
+      <span class="s-coord">Lieu de stage GPS : ${s.lat.toFixed(4)}, ${s.lng.toFixed(4)}</span>
+      <span class="s-coord">Maître de stage : ${s.maitre.nom} · Tél ${s.maitre.tel} · GPS ${s.maitre.lat.toFixed(4)}, ${s.maitre.lng.toFixed(4)}</span>
+    </div>`;
+  }).join('') : `<div class="empty">Aucun stage pour ce domaine pour le moment.</div>`;
+  document.querySelectorAll('.stage').forEach(row => {
+    row.addEventListener('click', () => {
+      const s = STAGES.find(x => x.id === +row.dataset.id);
+      if (s && markers[s.id]) {
+        map.flyTo([s.lat, s.lng], Math.max(map.getZoom(), 13), { duration: 0.6 });
+        markers[s.id].openPopup();
+      }
+    });
+  });
+}
+
+function renderMap(){
+  markerLayer.clearLayers();
+  maitreLayer.clearLayers();
+  const visible = STAGES.filter(s => !selectedDomain || s.domaine === selectedDomain);
+  visible.forEach(s => {
+    const dd = dom(s.domaine);
+    const icon = L.divIcon({
+      className: '', html: `<div class="pin" style="background:${dd.couleur}"></div>`,
+      iconSize: [18, 18], iconAnchor: [9, 16], popupAnchor: [0, -16]
+    });
+    const m = L.marker([s.lat, s.lng], { icon }).addTo(markerLayer);
+    m.bindPopup(`<b>${s.entreprise}</b> — ${dd.nom}<br>Élève : ${s.eleve}<br>${s.adresse}, ${s.ville} (${s.dept})<br><span style="color:#59627E">${s.debut} → ${s.fin} · ${s.statut}</span><br><b>Maître de stage :</b> ${s.maitre.nom} · ${s.maitre.tel}<br><span style="color:#59627E">GPS maître : ${s.maitre.lat.toFixed(4)}, ${s.maitre.lng.toFixed(4)}</span>`);
+    markers[s.id] = m;
+
+    const iconM = L.divIcon({
+      className: '', html: `<div class="pin-m"></div>`,
+      iconSize: [13, 13], iconAnchor: [6, 6], popupAnchor: [0, -8]
+    });
+    const mm = L.marker([s.maitre.lat, s.maitre.lng], { icon: iconM }).addTo(maitreLayer);
+    mm.bindPopup(`<b>Maître de stage : ${s.maitre.nom}</b><br>${s.entreprise} — ${dd.nom}<br>${s.eleve} · Tél ${s.maitre.tel}<br><span style="color:#59627E">GPS : ${s.maitre.lat.toFixed(4)}, ${s.maitre.lng.toFixed(4)}</span>`);
+    maitreMarkers[s.id] = mm;
+  });
+  if (showMaitres) { if (!map.hasLayer(maitreLayer)) maitreLayer.addTo(map); }
+  else if (map.hasLayer(maitreLayer)) map.removeLayer(maitreLayer);
+  if (visible.length) {
+    const pts = visible.map(s => [s.lat, s.lng]);
+    if (showMaitres) visible.forEach(s => pts.push([s.maitre.lat, s.maitre.lng]));
+    map.fitBounds(L.latLngBounds(pts).pad(0.12), { animate: true });
+  }
+}
+
+function refresh(){
+  renderCharts();
+  renderChips();
+  renderList();
+  renderMap();
+}
+
+/* ═══════════════ CARTE LEAFLET ═══════════════ */
+const map = L.map('map', { scrollWheelZoom: true }).setView([48.87, 2.30], 11);
+/* Tuiles Esri World Street Map : gratuites, sans clé API, acceptées même sans
+   Referer (la page est ouverte en file:// — OSM renvoie un 403 et CARTO une
+   watermark « API KEY REQUIRED » dans ce cas). */
+L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+  maxZoom: 19,
+  attribution: 'Tiles &copy; Esri — Source: Esri, DeLorme, NAVTEQ'
+}).addTo(map);
+markerLayer = L.layerGroup().addTo(map);
+maitreLayer = L.layerGroup();
+
+/* Leaflet ne détecte pas seul les changements de taille du conteneur :
+   on recalcule la carte au resize et après le chargement complet. */
+window.addEventListener('resize', () => map.invalidateSize());
+window.addEventListener('load', () => map.invalidateSize());
+setTimeout(() => map.invalidateSize(), 250);
+setTimeout(() => map.invalidateSize(), 1000);
+
+document.getElementById('toggle-maitres').addEventListener('click', function(){
+  showMaitres = !showMaitres;
+  this.classList.toggle('sel', showMaitres);
+  renderMap();
+});
+
+renderKPIs();
+refresh();
+
+/* vidéo de fond : pause si préférence de mouvement réduit */
+(function(){
+  const v = document.querySelector('video.bg'); if (!v) return;
+  const q = matchMedia('(prefers-reduced-motion: reduce)');
+  const sync = () => { q.matches ? (v.pause(), v.currentTime = 0) : v.play().catch(() => {}); };
+  q.addEventListener('change', sync);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
+  v.addEventListener('canplay', sync);
+  sync();
+})();
+</script>
+</body>
+</html>
